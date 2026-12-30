@@ -1,0 +1,17 @@
+{
+  "name": "SurakshaSathi – A Smart Emergency Response and Personal Safety Assistance System",
+  "short_name": "SurakshaSathi",
+  "description": "A Smart Emergency Response and Personal Safety Assistance System",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060913",
+  "theme_color": "#dc2626",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
