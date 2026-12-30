@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: safeguard-ai-backend
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENV
+        value: development
+      - key: DEMO_MODE
+        value: "true"
+      - key: ALLOW_REAL_EMERGENCY_CALLS
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PUBLIC_APP_URL
+        value: https://rakshak-five-orcin.vercel.app
+      - key: PYTHON_VERSION
+        value: 3.12.7
