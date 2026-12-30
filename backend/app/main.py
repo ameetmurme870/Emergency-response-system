@@ -1,0 +1,97 @@
+"""SafeGuard AI FastAPI Application Entrypoint."""
+
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.agents.llm_provider import get_active_llm_mode
+from app.config import get_settings
+from app.database import Base, engine
+from app.routers import (
+    admin_router,
+    auth_router,
+    battery_router,
+    chat_router,
+    contacts_router,
+    incidents_router,
+    sensor_router,
+    settings_router,
+)
+from app.ws_manager import ws_manager
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+settings = get_settings()
+app = FastAPI(
+    title="SafeGuard AI API",
+    description="Smart Emergency Response & Personal Safety Assistance System",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth_router.router)
+app.include_router(contacts_router.router)
+app.include_router(sensor_router.router)
+app.include_router(incidents_router.router)
+app.include_router(battery_router.router)
+app.include_router(chat_router.router)
+app.include_router(admin_router.router)
+app.include_router(settings_router.router)
+
+
+@app.get("/api/health")
+def health_check():
+    return {
+        "status": "ok",
+        "service": "SafeGuard AI",
+        "env": settings.env,
+        "demo_mode": settings.demo_mode,
+        "production_dialing_allowed": settings.is_production_dialing_allowed,
+        "llm_mode": get_active_llm_mode(),
+    }
+
+
+@app.websocket("/ws/user/{user_id}")
+async def ws_user(websocket: WebSocket, user_id: int):
+    room = f"user:{user_id}"
+    await ws_manager.connect(room, websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(room, websocket)
+
+
+@app.websocket("/ws/incident/{incident_id}")
+async def ws_incident(websocket: WebSocket, incident_id: str):
+    room = f"incident:{incident_id}"
+    await ws_manager.connect(room, websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(room, websocket)
+
+
+@app.websocket("/ws/track/{incident_id}")
+async def ws_track(websocket: WebSocket, incident_id: str):
+    room = f"track:{incident_id}"
+    await ws_manager.connect(room, websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(room, websocket)
