@@ -9,7 +9,7 @@ from app.auth import create_access_token, get_current_user, hash_password, user_
 from app.config import get_settings
 from app.database import get_db
 from app.models import User
-from app.schemas import GoogleLoginRequest, TokenOut, UserCreate, UserLogin, UserOut, UserUpdate
+from app.schemas import GoogleLoginRequest, SupabaseLoginRequest, TokenOut, UserCreate, UserLogin, UserOut, UserUpdate
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -85,6 +85,73 @@ async def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db
             phone="",
             blood_group="",
             medical_notes="Signed in with Google",
+            role="user",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    token = create_access_token(user.id, user.role)
+    return TokenOut(access_token=token, user=user_to_out(user))
+
+
+@router.post("/supabase", response_model=TokenOut)
+async def supabase_login(payload: SupabaseLoginRequest, db: Session = Depends(get_db)):
+    """
+    Verify a Supabase Auth access token (e.g. from Google OAuth) by calling
+    Supabase Auth's /auth/v1/user endpoint, then issue an app JWT.
+    """
+    settings = get_settings()
+    supabase_url = settings.supabase_url.rstrip("/")
+    supabase_key = settings.supabase_publishable_key
+    if not supabase_url or not supabase_key:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Supabase Auth is not configured on the backend",
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(
+                f"{supabase_url}/auth/v1/user",
+                headers={
+                    "Authorization": f"Bearer {payload.access_token}",
+                    "apikey": supabase_key,
+                },
+            )
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Supabase session token",
+            )
+        data = resp.json()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Could not verify Supabase session: {exc}",
+        )
+
+    email = str(data.get("email", "")).lower().strip()
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Supabase account did not return an email address",
+        )
+
+    meta = data.get("user_metadata") or {}
+    name = str(meta.get("full_name") or meta.get("name") or email.split("@")[0]).strip()
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        user = User(
+            name=name,
+            email=email,
+            hashed_password=hash_password(secrets.token_urlsafe(24)),
+            phone="",
+            blood_group="",
+            medical_notes="Signed in with Google (Supabase)",
             role="user",
         )
         db.add(user)

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
+import { consumeSupabaseAuthCallback, startSupabaseGoogleSignIn } from '../lib/supabaseAuth';
 import { User } from '../types';
 
 declare global {
@@ -46,7 +47,7 @@ const GoogleIcon: React.FC = () => (
 );
 
 export const AuthPage: React.FC = () => {
-  const { user, login, loginWithGoogle, signup, refreshUser } = useAuth();
+  const { user, login, loginWithGoogle, loginWithSupabase, signup, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [error, setError] = useState('');
@@ -66,6 +67,25 @@ export const AuthPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [bloodGroup, setBloodGroup] = useState(user?.blood_group || 'O+');
   const [medicalNotes, setMedicalNotes] = useState(user?.medical_notes || '');
+
+  // Handle Supabase Google OAuth callback hash (#access_token=...)
+  useEffect(() => {
+    const { accessToken, error: authError } = consumeSupabaseAuthCallback();
+    if (authError) {
+      setError(authError);
+      return;
+    }
+    if (!accessToken) return;
+
+    setError('');
+    setGoogleLoading(true);
+    loginWithSupabase(accessToken)
+      .then(() => navigate('/'))
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Supabase Google sign-in failed');
+      })
+      .finally(() => setGoogleLoading(false));
+  }, [loginWithSupabase, navigate]);
 
   // Dynamically load Google Identity Services when VITE_GOOGLE_CLIENT_ID is configured
   useEffect(() => {
@@ -282,15 +302,30 @@ export const AuthPage: React.FC = () => {
         {googleClientId ? (
           <div ref={googleBtnRef} className="flex justify-center" />
         ) : (
-          <button
-            type="button"
-            onClick={() => setShowDemoGoogle((s) => !s)}
-            disabled={googleLoading}
-            className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm flex items-center justify-center gap-2.5 shadow-sm transition"
-          >
-            <GoogleIcon />
-            {googleLoading ? 'Signing in with Google...' : 'Continue with Google'}
-          </button>
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setGoogleLoading(true);
+                startSupabaseGoogleSignIn();
+              }}
+              disabled={googleLoading}
+              className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm flex items-center justify-center gap-2.5 shadow-sm transition"
+            >
+              <GoogleIcon />
+              {googleLoading ? 'Signing in with Google...' : 'Continue with Google'}
+            </button>
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => setShowDemoGoogle((s) => !s)}
+                className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 underline"
+              >
+                {showDemoGoogle ? 'Hide demo Google login' : 'Use demo Google login instead'}
+              </button>
+            </div>
+          </div>
         )}
 
         {showDemoGoogle && !googleClientId && (

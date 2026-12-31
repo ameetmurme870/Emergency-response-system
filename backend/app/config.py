@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     google_maps_api_key: str = ""
     google_client_id: str = ""
 
+    # Supabase Auth (publishable key is safe for public clients)
+    supabase_url: str = "https://jfdyctdpryfexdybwage.supabase.co"
+    supabase_publishable_key: str = "sb_publishable_SfhqSVNz6wJ837UjHtqjAw_gUnj20tP"
+
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE) if ENV_FILE.exists() else None,
         env_file_encoding="utf-8",

@@ -35,6 +35,10 @@ class GoogleLoginRequest(BaseModel):
     demo_name: str | None = None
 
 
+class SupabaseLoginRequest(BaseModel):
+    access_token: str = Field(..., min_length=10)
+
+
 class UserUpdate(BaseModel):
     name: str | None = None
     phone: str | None = None
