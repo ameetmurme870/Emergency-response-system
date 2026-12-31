@@ -53,7 +53,17 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.detail || `Request failed (${res.status})`);
+    let message = `Request failed (${res.status})`;
+    if (typeof data.detail === 'string') {
+      message = data.detail;
+    } else if (Array.isArray(data.detail)) {
+      message = data.detail
+        .map((item: { loc?: string[]; msg?: string }) =>
+          item.msg ? `${item.loc?.slice(1).join('.') || 'field'}: ${item.msg}` : JSON.stringify(item)
+        )
+        .join(', ');
+    }
+    throw new Error(message);
   }
   return data as T;
 }

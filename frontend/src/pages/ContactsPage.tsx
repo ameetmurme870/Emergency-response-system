@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, Pencil, Plus, Trash2, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSafety } from '../context/SafetyContext';
@@ -13,6 +14,7 @@ export const ContactsPage: React.FC = () => {
   const [relationship, setRelationship] = useState('Family');
   const [whatsapp, setWhatsapp] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
@@ -21,8 +23,14 @@ export const ContactsPage: React.FC = () => {
 
   if (!user) {
     return (
-      <div className="glass-card p-6 rounded-2xl text-center text-sm">
-        Please sign in to manage your emergency contacts.
+      <div className="glass-card p-6 rounded-2xl text-center text-sm space-y-3">
+        <p>Please sign in to manage your emergency contacts.</p>
+        <Link
+          to="/auth"
+          className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl btn-primary text-sm font-bold"
+        >
+          Sign In
+        </Link>
       </div>
     );
   }
@@ -30,22 +38,39 @@ export const ContactsPage: React.FC = () => {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
+    const trimmedRel = relationship.trim() || 'Family';
+
+    if (!trimmedName) {
+      setError('Please enter a contact name.');
+      return;
+    }
+    if (trimmedPhone.length < 5) {
+      setError('Please enter a valid phone number (at least 5 characters).');
+      return;
+    }
+
+    setSubmitting(true);
     try {
       await apiRequest('/api/contacts', {
         method: 'POST',
         body: JSON.stringify({
-          name,
-          phone,
-          relationship,
+          name: trimmedName,
+          phone: trimmedPhone,
+          relationship: trimmedRel,
           whatsapp_opt_in: whatsapp,
-          priority: contacts.length + 1,
+          priority: Math.min(contacts.length + 1, 5),
         }),
       });
       setName('');
       setPhone('');
+      setRelationship('Family');
       await refreshContacts();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add contact');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -57,25 +82,44 @@ export const ContactsPage: React.FC = () => {
   };
 
   const saveEdit = async (id: number) => {
-    await apiRequest(`/api/contacts/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ name: editName, phone: editPhone, relationship: editRel }),
-    });
-    setEditingId(null);
-    await refreshContacts();
+    setError('');
+    try {
+      await apiRequest(`/api/contacts/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: editName.trim(),
+          phone: editPhone.trim(),
+          relationship: editRel.trim() || 'Family',
+        }),
+      });
+      setEditingId(null);
+      await refreshContacts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update contact');
+    }
   };
 
   const handleDelete = async (id: number) => {
-    await apiRequest(`/api/contacts/${id}`, { method: 'DELETE' });
-    await refreshContacts();
+    setError('');
+    try {
+      await apiRequest(`/api/contacts/${id}`, { method: 'DELETE' });
+      await refreshContacts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete contact');
+    }
   };
 
   const toggleWhatsapp = async (id: number, current: boolean) => {
-    await apiRequest(`/api/contacts/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ whatsapp_opt_in: !current }),
-    });
-    await refreshContacts();
+    setError('');
+    try {
+      await apiRequest(`/api/contacts/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ whatsapp_opt_in: !current }),
+      });
+      await refreshContacts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update WhatsApp preference');
+    }
   };
 
   return (
@@ -118,8 +162,12 @@ export const ContactsPage: React.FC = () => {
               />
               WhatsApp
             </label>
-            <button className="flex-1 py-2.5 px-3 rounded-xl btn-primary text-sm flex items-center justify-center gap-1">
-              <Plus className="w-4 h-4" /> Add
+            <button
+              type="submit"
+              disabled={submitting}
+              className="flex-1 py-2.5 px-3 rounded-xl btn-primary text-sm flex items-center justify-center gap-1 disabled:opacity-60"
+            >
+              <Plus className="w-4 h-4" /> {submitting ? 'Adding...' : 'Add'}
             </button>
           </div>
         </form>

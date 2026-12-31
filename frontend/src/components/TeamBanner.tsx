@@ -34,7 +34,7 @@ export const TeamBanner: React.FC = () => {
           </div>
           <div className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 mb-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            G-13
+            G-28
           </div>
           <div className="divide-y divide-slate-200/80 dark:divide-slate-800 border-t border-slate-200/80 dark:border-slate-800">
             {TEAM_MEMBERS.map((member) => (

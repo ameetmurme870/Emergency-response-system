@@ -67,7 +67,7 @@ class ContactCreate(BaseModel):
     phone: str = Field(..., min_length=5, max_length=32)
     relationship: str = "Family"
     whatsapp_opt_in: bool = True
-    priority: int = Field(default=1, ge=1, le=5)
+    priority: int = Field(default=1, ge=1, le=100)
 
 
 class ContactUpdate(BaseModel):
@@ -75,7 +75,7 @@ class ContactUpdate(BaseModel):
     phone: str | None = None
     relationship: str | None = None
     whatsapp_opt_in: bool | None = None
-    priority: int | None = Field(default=None, ge=1, le=5)
+    priority: int | None = Field(default=None, ge=1, le=100)
 
 
 class ContactOut(BaseModel):
