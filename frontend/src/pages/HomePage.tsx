@@ -38,17 +38,19 @@ interface EmergencyServiceItem {
   helpline: string;
   description: string;
   icon: React.FC<{ className?: string }>;
+  accent: string;
+  iconBg: string;
 }
 
 const EMERGENCY_SERVICES: EmergencyServiceItem[] = [
-  { id: 'police', label: 'POLICE', helpline: '100', description: 'Crime, theft, assault, or immediate threat', icon: Siren },
-  { id: 'fire', label: 'FIRE', helpline: '101', description: 'Fire outbreak, gas leak, or smoke rescue', icon: Flame },
-  { id: 'medical', label: 'MEDICAL', helpline: '108', description: 'Accident, injury, cardiac, or ambulance', icon: Ambulance },
-  { id: 'disaster', label: 'DISASTER', helpline: '1078', description: 'Flood, earthquake, collapse, or hazard', icon: AlertTriangle },
-  { id: 'woman', label: 'WOMAN', helpline: '181', description: 'Women safety & harassment helpline', icon: Shield },
-  { id: 'child', label: 'CHILD', helpline: '1098', description: 'Child protection & emergency support', icon: Baby },
-  { id: 'elderly', label: 'ELDERLY', helpline: '14567', description: 'Senior citizen urgent assistance', icon: HeartHandshake },
-  { id: 'railway', label: 'RAILWAY', helpline: '139', description: 'Train/station medical or security help', icon: TrainFront },
+  { id: 'police', label: 'POLICE', helpline: '100', description: 'Crime, theft, assault, or immediate threat', icon: Siren, accent: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-50 dark:bg-blue-950/50' },
+  { id: 'fire', label: 'FIRE', helpline: '101', description: 'Fire outbreak, gas leak, or smoke rescue', icon: Flame, accent: 'text-orange-600 dark:text-orange-400', iconBg: 'bg-orange-50 dark:bg-orange-950/50' },
+  { id: 'medical', label: 'MEDICAL', helpline: '108', description: 'Accident, injury, cardiac, or ambulance', icon: Ambulance, accent: 'text-rose-600 dark:text-rose-400', iconBg: 'bg-rose-50 dark:bg-rose-950/50' },
+  { id: 'disaster', label: 'DISASTER', helpline: '1078', description: 'Flood, earthquake, collapse, or hazard', icon: AlertTriangle, accent: 'text-amber-600 dark:text-amber-400', iconBg: 'bg-amber-50 dark:bg-amber-950/50' },
+  { id: 'woman', label: 'WOMAN', helpline: '181', description: 'Women safety & harassment helpline', icon: Shield, accent: 'text-purple-600 dark:text-purple-400', iconBg: 'bg-purple-50 dark:bg-purple-950/50' },
+  { id: 'child', label: 'CHILD', helpline: '1098', description: 'Child protection & emergency support', icon: Baby, accent: 'text-pink-600 dark:text-pink-400', iconBg: 'bg-pink-50 dark:bg-pink-950/50' },
+  { id: 'elderly', label: 'ELDERLY', helpline: '14567', description: 'Senior citizen urgent assistance', icon: HeartHandshake, accent: 'text-teal-600 dark:text-teal-400', iconBg: 'bg-teal-50 dark:bg-teal-950/50' },
+  { id: 'railway', label: 'RAILWAY', helpline: '139', description: 'Train/station medical or security help', icon: TrainFront, accent: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-50 dark:bg-indigo-950/50' },
 ];
 
 export const HomePage: React.FC = () => {
@@ -109,17 +111,18 @@ export const HomePage: React.FC = () => {
       <StatusBadges />
 
       {/* 112-Inspired Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-rose-700 via-red-700 to-rose-900 text-white p-5 sm:p-7 shadow-xl shadow-rose-950/25">
-        <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-white/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
-          <div className="space-y-2.5 max-w-xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider bg-white/15 border border-white/20 px-3 py-1 rounded-full">
-              <ShieldAlert className="w-3.5 h-3.5" /> 112 Smart Emergency Service
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-rose-700 via-red-700 to-slate-950 text-white p-6 sm:p-9 shadow-2xl shadow-rose-950/30 border border-white/10">
+        <div className="absolute -top-20 -right-20 w-72 h-72 rounded-full bg-rose-400/25 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-amber-400/15 blur-3xl pointer-events-none" />
+        <div className="relative flex flex-col md:flex-row items-center justify-between gap-8">
+          <div className="space-y-3.5 max-w-xl text-center md:text-left">
+            <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider bg-white/15 border border-white/20 px-3.5 py-1.5 rounded-full backdrop-blur-sm">
+              <ShieldAlert className="w-4 h-4 text-amber-300" /> 112 Smart Emergency Command
             </div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight">
+            <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
               {user ? `Stay Safe, ${user.name.split(' ')[0]}` : 'One-Tap Emergency Protection'}
             </h1>
-            <ul className="space-y-1 text-xs sm:text-sm text-rose-50/90 border-l-2 border-white/40 pl-3">
+            <ul className="space-y-1.5 text-xs sm:text-sm text-rose-50/90 md:border-l-2 md:border-amber-300/70 md:pl-3.5">
               <li>Automatic crash &amp; fall detection with 15s anti-false-alarm countdown</li>
               <li>Multi-Agent AI (Triage &rarr; Spatial &rarr; Dispatch) with live family tracking</li>
               <li>112 Services &mdash; Always available, offline SMS &amp; Battery Guard backup</li>
@@ -127,18 +130,31 @@ export const HomePage: React.FC = () => {
             </ul>
           </div>
 
-          <button
-            onClick={() => triggerSOS({ triggerType: selectedService?.id || 'manual_sos', gForce: 1.0 })}
-            className="sos-pulse-ring self-center sm:self-auto shrink-0 w-32 h-32 sm:w-36 sm:h-36 rounded-3xl bg-white text-rose-700 border-4 border-rose-200/80 flex flex-col items-center justify-center active:scale-95 hover:scale-[1.03] transition-transform"
-            aria-label="Trigger SOS Emergency"
-          >
-            <span className="text-4xl font-black leading-none tracking-tighter bg-gradient-to-br from-rose-600 to-emerald-600 bg-clip-text text-transparent">
-              112
-            </span>
-            <span className="text-[11px] font-black uppercase tracking-widest mt-1 text-rose-700">
-              Tap SOS
-            </span>
-          </button>
+          {/* Big Attractive Centerpiece SOS Button */}
+          <div className="relative flex flex-col items-center shrink-0 py-3">
+            <span className="pointer-events-none absolute w-48 h-48 sm:w-56 sm:h-56 rounded-full bg-rose-400/30 sos-radar-ring" />
+            <span className="pointer-events-none absolute w-48 h-48 sm:w-56 sm:h-56 rounded-full bg-amber-300/20 sos-radar-ring-delayed" />
+
+            <button
+              onClick={() => triggerSOS({ triggerType: selectedService?.id || 'manual_sos', gForce: 1.0 })}
+              className="sos-pulse-ring group relative w-44 h-44 sm:w-52 sm:h-52 rounded-full bg-gradient-to-br from-white via-rose-50 to-rose-100 p-2.5 border-4 border-white/70 shadow-2xl active:scale-95 hover:scale-105 transition-transform duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300"
+              aria-label="Trigger SOS Emergency"
+            >
+              <div className="w-full h-full rounded-full bg-gradient-to-br from-rose-500 via-red-600 to-rose-800 text-white flex flex-col items-center justify-center shadow-inner relative overflow-hidden">
+                <span className="pointer-events-none absolute top-2 inset-x-6 h-10 rounded-full bg-gradient-to-b from-white/35 to-transparent" />
+                <Siren className="w-8 h-8 sm:w-9 sm:h-9 mb-1 drop-shadow transition-transform duration-200 group-hover:rotate-12" />
+                <span className="text-4xl sm:text-5xl font-black leading-none tracking-tight drop-shadow-md">
+                  SOS
+                </span>
+                <span className="mt-1.5 px-3 py-0.5 rounded-full bg-white/20 border border-white/30 text-[11px] font-black uppercase tracking-[0.2em]">
+                  Tap &bull; 112
+                </span>
+              </div>
+            </button>
+            <p className="mt-3 text-[11px] font-bold uppercase tracking-widest text-rose-100/90">
+              {selectedService ? `Triggers ${selectedService.label} (${selectedService.helpline})` : 'Instant Alert & Live GPS Dispatch'}
+            </p>
+          </div>
         </div>
       </section>
 
@@ -235,15 +251,21 @@ export const HomePage: React.FC = () => {
               <button
                 key={svc.id}
                 onClick={() => setSelectedService(isSelected ? null : svc)}
-                className={`p-3.5 sm:p-4 rounded-2xl border text-center flex flex-col items-center gap-1.5 transition-all active:scale-[0.97] ${
+                className={`group p-3.5 sm:p-4 rounded-2xl border text-center flex flex-col items-center gap-2 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] ${
                   isSelected
-                    ? 'bg-rose-600 text-white border-rose-600 shadow-lg shadow-rose-600/25'
-                    : 'glass-card hover:border-rose-400/70'
+                    ? 'bg-gradient-to-br from-rose-600 to-red-700 text-white border-rose-600 shadow-lg shadow-rose-600/30'
+                    : 'glass-card hover:border-rose-400/70 hover:shadow-md'
                 }`}
               >
-                <Icon className={`w-7 h-7 ${isSelected ? 'text-white' : 'text-rose-700 dark:text-rose-400'}`} />
+                <span
+                  className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-110 ${
+                    isSelected ? 'bg-white/20 text-white' : `${svc.iconBg} ${svc.accent}`
+                  }`}
+                >
+                  <Icon className="w-6 h-6" />
+                </span>
                 <span className="text-xs sm:text-sm font-black tracking-wide">{svc.label}</span>
-                <span className={`text-[10px] font-bold ${isSelected ? 'text-rose-100' : 'text-slate-500'}`}>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
                   Helpline {svc.helpline}
                 </span>
               </button>
