@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { EarthGlobe3D } from '../components/EarthGlobe3D';
 import { useAuth } from '../context/AuthContext';
+import { useSafety } from '../context/SafetyContext';
 import { apiRequest } from '../lib/api';
 import { consumeSupabaseAuthCallback, startSupabaseGoogleSignIn } from '../lib/supabaseAuth';
 import { User } from '../types';
@@ -62,6 +63,7 @@ const GoogleIcon: React.FC = () => (
 
 export const AuthPage: React.FC = () => {
   const { user, login, loginWithGoogle, loginWithSupabase, signup, refreshUser } = useAuth();
+  const { coords, gpsStatus } = useSafety();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [error, setError] = useState('');
@@ -271,122 +273,94 @@ export const AuthPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-[calc(100vh-11rem)] flex items-center justify-center py-2 sm:py-6">
-      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
-        {/* Left Hero Panel — Welcoming Brand & Safety Highlights */}
-        <section className="lg:col-span-6 relative overflow-hidden rounded-3xl bg-gradient-to-br from-rose-700 via-red-700 to-slate-950 text-white p-7 sm:p-9 shadow-2xl shadow-rose-950/30 flex flex-col justify-between gap-7">
-          {/* Ambient glow effects */}
-          <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-rose-400/25 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -right-20 w-72 h-72 rounded-full bg-amber-400/20 blur-3xl" />
+    <div className="lg:h-[calc(100vh-8.5rem)] flex items-center justify-center py-1">
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch lg:max-h-[590px]">
+        {/* Left Hero Panel — Compact No-Scroll Brand & Real 3D Earth */}
+        <section className="lg:col-span-6 relative overflow-hidden rounded-3xl bg-gradient-to-br from-rose-700 via-red-700 to-slate-950 text-white p-5 sm:p-6 shadow-2xl shadow-rose-950/30 flex flex-col justify-between gap-3">
+          <div className="pointer-events-none absolute -top-24 -left-24 w-64 h-64 rounded-full bg-rose-400/25 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -right-20 w-64 h-64 rounded-full bg-sky-400/20 blur-3xl" />
 
-          <div className="relative space-y-6">
-            {/* College & App Branding */}
-            <div className="flex items-center gap-3.5">
-              <div className="flex items-center gap-2.5">
-                <img
-                  src="/logo.png"
-                  alt="SurakshaSathi"
-                  className="w-12 h-12 rounded-2xl object-cover shadow-lg ring-2 ring-white/30"
-                />
-                <img
-                  src="/gndec-logo.png"
-                  alt="GNDEC Bidar"
-                  className="w-11 h-11 rounded-2xl object-contain bg-white p-1 shadow-md"
-                />
-              </div>
+          <div className="relative flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/logo.png"
+                alt="SurakshaSathi"
+                className="w-10 h-10 rounded-xl object-cover shadow-lg ring-2 ring-white/30"
+              />
+              <img
+                src="/gndec-logo.png"
+                alt="GNDEC Bidar"
+                className="w-9 h-9 rounded-xl object-contain bg-white p-0.5 shadow-md"
+              />
               <div>
-                <h1 className="text-2xl font-black tracking-tight leading-none">
+                <h1 className="text-lg font-black tracking-tight leading-none">
                   Suraksha<span className="text-amber-300">Sathi</span>
                 </h1>
-                <p className="text-[11px] font-semibold text-rose-100/85 mt-1">
+                <p className="text-[10px] font-semibold text-rose-100/85 mt-0.5">
                   GNDEC Bidar &bull; Dept. of CSE
                 </p>
               </div>
             </div>
-
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                24/7 AI Emergency Shield
-              </div>
-              <h2 className="text-3xl sm:text-4xl font-black leading-[1.12] tracking-tight">
-                Your Life-Saving Safety Companion.
-              </h2>
-              <p className="text-sm text-rose-50/85 leading-relaxed max-w-md">
-                Sign in to access one-tap SOS alerts, automatic crash &amp; fall detection, live GPS family tracking, and multi-agent AI emergency dispatch.
-              </p>
+            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 border border-white/20 text-[10px] font-bold uppercase tracking-wider shrink-0">
+              <Sparkles className="w-3 h-3 text-amber-300" />
+              24/7 AI Shield
             </div>
+          </div>
 
-            {/* Interactive 3D Earth Globe */}
-            <div className="relative w-full h-56 sm:h-64 rounded-2xl bg-slate-950/35 border border-white/10 overflow-hidden shadow-inner">
-              <EarthGlobe3D className="w-full h-full" />
+          {/* Interactive Real-Map 3D Earth Globe centered on user's exact GPS */}
+          <div className="relative flex-1 min-h-[240px] sm:min-h-[270px] lg:min-h-[290px] w-full rounded-2xl bg-slate-950/45 border border-white/10 overflow-hidden shadow-inner">
+            <EarthGlobe3D
+              className="w-full h-full"
+              userLat={coords.lat}
+              userLon={coords.lon}
+              isLive={gpsStatus === 'locked'}
+            />
+          </div>
+
+          {/* Compact 2x2 feature chips */}
+          <div className="relative grid grid-cols-2 gap-2 text-[11px] font-bold">
+            <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 flex items-center gap-2">
+              <Siren className="w-4 h-4 text-amber-300 shrink-0" />
+              <span className="truncate">One-Tap 112 SOS</span>
             </div>
-
-            {/* Key feature tiles */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-3.5 flex items-start gap-3">
-                <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                  <Siren className="w-5 h-5 text-amber-300" />
-                </span>
-                <div>
-                  <p className="text-xs font-extrabold">One-Tap 112 SOS</p>
-                  <p className="text-[11px] text-rose-100/75 mt-0.5">Always visible on every screen</p>
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-3.5 flex items-start gap-3">
-                <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                  <Activity className="w-5 h-5 text-emerald-300" />
-                </span>
-                <div>
-                  <p className="text-xs font-extrabold">Auto Crash Detection</p>
-                  <p className="text-[11px] text-rose-100/75 mt-0.5">10s anti-false-alarm timer</p>
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-3.5 flex items-start gap-3">
-                <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                  <MapPin className="w-5 h-5 text-sky-300" />
-                </span>
-                <div>
-                  <p className="text-xs font-extrabold">Live GPS Tracking</p>
-                  <p className="text-[11px] text-rose-100/75 mt-0.5">Nearest hospital &amp; police</p>
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-3.5 flex items-start gap-3">
-                <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                  <Users className="w-5 h-5 text-pink-300" />
-                </span>
-                <div>
-                  <p className="text-xs font-extrabold">Family Alerts</p>
-                  <p className="text-[11px] text-rose-100/75 mt-0.5">SMS, WhatsApp &amp; offline backup</p>
-                </div>
-              </div>
+            <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 flex items-center gap-2">
+              <Activity className="w-4 h-4 text-emerald-300 shrink-0" />
+              <span className="truncate">10s Auto Crash Timer</span>
+            </div>
+            <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-sky-300 shrink-0" />
+              <span className="truncate">Live GPS Tracking</span>
+            </div>
+            <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 flex items-center gap-2">
+              <Users className="w-4 h-4 text-pink-300 shrink-0" />
+              <span className="truncate">Instant Family Alerts</span>
             </div>
           </div>
 
           {/* Direct Emergency Call Bar */}
-          <div className="relative rounded-2xl bg-slate-950/40 border border-white/15 p-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs">
-              <p className="font-extrabold text-white">In immediate danger?</p>
-              <p className="text-rose-100/75">No account needed to call 112.</p>
+          <div className="relative rounded-xl bg-slate-950/45 border border-white/15 px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="text-[11px]">
+              <p className="font-extrabold text-white leading-tight">In immediate danger?</p>
+              <p className="text-rose-100/75 leading-tight">Call 112 directly without login.</p>
             </div>
             <a
               href="tel:112"
-              className="px-4 py-2 rounded-xl bg-white text-rose-700 hover:bg-rose-50 font-black text-xs flex items-center gap-1.5 shadow-md transition active:scale-95"
+              className="px-3.5 py-1.5 rounded-lg bg-white text-rose-700 hover:bg-rose-50 font-black text-xs flex items-center gap-1.5 shadow-md transition active:scale-95 shrink-0"
             >
-              <PhoneCall className="w-4 h-4" /> Call 112
+              <PhoneCall className="w-3.5 h-3.5" /> Call 112
             </a>
           </div>
         </section>
 
-        {/* Right Auth Card — Login First */}
-        <section className="lg:col-span-6 glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-center space-y-5 shadow-xl">
-          <div className="space-y-1.5 text-center sm:text-left">
-            <h2 className="text-2xl font-black tracking-tight">
+        {/* Right Auth Card — Compact No-Scroll Login */}
+        <section className="lg:col-span-6 glass-card rounded-3xl p-5 sm:p-6 flex flex-col justify-center space-y-3.5 shadow-xl">
+          <div className="space-y-0.5 text-center sm:text-left">
+            <h2 className="text-xl sm:text-2xl font-black tracking-tight">
               {mode === 'login' ? 'Welcome back' : 'Create your safety account'}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {mode === 'login'
-                ? 'Already have an account? Sign in directly below to access your SOS dashboard.'
+                ? 'Sign in to access your SOS dashboard and saved contacts.'
                 : 'New to SurakshaSathi? Register in seconds for instant protection.'}
             </p>
           </div>

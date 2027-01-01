@@ -148,7 +148,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7 pb-32 md:pb-12">
+      <main
+        className={`flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 ${
+          user ? 'py-5 sm:py-7 pb-32 md:pb-12' : 'py-3 sm:py-4'
+        }`}
+      >
         {children}
       </main>
 

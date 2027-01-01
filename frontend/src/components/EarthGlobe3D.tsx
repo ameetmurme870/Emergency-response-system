@@ -1,39 +1,55 @@
 import React, { useEffect, useRef } from 'react';
+import { feature } from 'topojson-client';
+import type { Topology, GeometryCollection } from 'topojson-specification';
+import countriesAtlas from 'world-atlas/countries-110m.json';
 
-type LatLon = [number, number];
+interface EarthGlobe3DProps {
+  className?: string;
+  userLat?: number;
+  userLon?: number;
+  isLive?: boolean;
+}
 
-// Simplified recognizable continent polygons [lat, lon]
-const CONTINENTS: LatLon[][] = [
-  // North America
-  [[70,-162],[72,-140],[68,-120],[62,-95],[58,-78],[50,-64],[44,-66],[38,-75],[30,-81],[25,-81],[29,-85],[29,-94],[21,-97],[19,-87],[14,-84],[9,-79],[15,-92],[20,-105],[28,-112],[34,-120],[42,-124],[52,-130],[60,-145],[62,-165]],
-  // Greenland
-  [[82,-45],[80,-20],[70,-22],[60,-44],[68,-54],[78,-62]],
-  // South America
-  [[10,-75],[8,-62],[2,-50],[-8,-35],[-16,-39],[-24,-43],[-34,-53],[-46,-65],[-54,-69],[-48,-75],[-34,-72],[-18,-71],[-5,-81],[4,-77]],
-  // Europe
-  [[70,25],[68,40],[60,32],[55,22],[52,14],[47,8],[43,-9],[36,-6],[38,2],[43,5],[41,14],[45,14],[40,22],[41,29],[46,38],[54,48],[62,55],[70,40]],
-  // Africa
-  [[35,-6],[37,10],[32,20],[31,32],[22,37],[12,44],[11,51],[2,45],[-10,40],[-24,35],[-34,25],[-34,18],[-22,14],[-6,12],[4,10],[6,2],[5,-8],[12,-17],[21,-17],[30,-10]],
-  // Asia + India
-  [[70,40],[72,72],[72,108],[68,140],[64,170],[54,160],[44,145],[36,138],[34,126],[30,122],[22,114],[16,108],[8,104],[1,103],[12,98],[20,92],[22,88],[16,81],[8,77],[15,73],[23,68],[25,62],[26,56],[22,58],[14,44],[26,38],[35,36],[42,42],[48,48],[56,52],[64,55]],
-  // Australia
-  [[-12,130],[-14,136],[-12,142],[-22,150],[-32,152],[-38,146],[-36,136],[-33,124],[-28,114],[-19,122]],
-  // UK / Ireland
-  [[58,-5],[56,-2],[51,1],[50,-5],[54,-7]],
-  // Japan
-  [[43,144],[39,141],[34,136],[31,131],[33,130],[37,137],[41,140]],
-  // Indonesia / Borneo
-  [[5,100],[0,104],[-6,106],[-8,116],[-6,118],[2,117],[4,112],[-1,102]],
-];
+type Ring = [number, number][]; // [lon, lat]
 
-const HUBS: { name: string; lat: number; lon: number; primary?: boolean }[] = [
-  { name: 'Bidar HQ', lat: 17.91, lon: 77.52, primary: true },
-  { name: 'Delhi', lat: 28.61, lon: 77.21 },
-  { name: 'London', lat: 51.51, lon: -0.12 },
-  { name: 'Dubai', lat: 25.2, lon: 55.27 },
-  { name: 'Tokyo', lat: 35.68, lon: 139.69 },
-  { name: 'Singapore', lat: 1.35, lon: 103.82 },
-  { name: 'New York', lat: 40.71, lon: -74.01 },
+interface DecodedCountry {
+  rings: Ring[];
+}
+
+// Decode exact real-world country borders & coastlines once at module load
+const WORLD_COUNTRIES: DecodedCountry[] = (() => {
+  const topo = countriesAtlas as unknown as Topology<{ countries: GeometryCollection }>;
+  const geo = feature(topo, topo.objects.countries);
+  const out: DecodedCountry[] = [];
+
+  for (const feat of geo.features) {
+    const geom = feat.geometry;
+    if (!geom) continue;
+    const rings: Ring[] = [];
+    if (geom.type === 'Polygon') {
+      for (const r of geom.coordinates) {
+        rings.push(r as Ring);
+      }
+    } else if (geom.type === 'MultiPolygon') {
+      for (const poly of geom.coordinates) {
+        for (const r of poly) {
+          rings.push(r as Ring);
+        }
+      }
+    }
+    if (rings.length > 0) out.push({ rings });
+  }
+  return out;
+})();
+
+const GLOBAL_HUBS: { lat: number; lon: number }[] = [
+  { lat: 28.61, lon: 77.21 },   // New Delhi
+  { lat: 51.51, lon: -0.12 },   // London
+  { lat: 25.2, lon: 55.27 },    // Dubai
+  { lat: 35.68, lon: 139.69 },  // Tokyo
+  { lat: 1.35, lon: 103.82 },   // Singapore
+  { lat: 40.71, lon: -74.01 },  // New York
+  { lat: -33.86, lon: 151.21 }, // Sydney
 ];
 
 const DEG = Math.PI / 180;
@@ -50,11 +66,10 @@ function project(
   const phi = lat * DEG;
   const theta = lon * DEG + rotY;
   const cosPhi = Math.cos(phi);
-  let x = cosPhi * Math.sin(theta);
-  let y = Math.sin(phi);
-  let z = cosPhi * Math.cos(theta);
+  const x = cosPhi * Math.sin(theta);
+  const y = Math.sin(phi);
+  const z = cosPhi * Math.cos(theta);
 
-  // Tilt around X axis
   const cosX = Math.cos(rotX);
   const sinX = Math.sin(rotX);
   const y2 = y * cosX - z * sinX;
@@ -68,16 +83,79 @@ function project(
   };
 }
 
-export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' }) => {
+/**
+ * Draw a geographic ring onto a 3D orthographic sphere, clamping hidden segments
+ * onto the horizon circle so filled continents never streak across the globe.
+ */
+function traceSphericalRing(
+  ctx: CanvasRenderingContext2D,
+  ring: Ring,
+  rotY: number,
+  rotX: number,
+  radius: number,
+  cx: number,
+  cy: number
+): boolean {
+  let anyVisible = false;
+  let started = false;
+
+  for (let i = 0; i < ring.length; i++) {
+    const [lon, lat] = ring[i];
+    const p = project(lat, lon, rotY, rotX, radius, cx, cy);
+    if (p.z > 0) {
+      anyVisible = true;
+      if (!started) {
+        ctx.moveTo(p.x, p.y);
+        started = true;
+      } else {
+        ctx.lineTo(p.x, p.y);
+      }
+    } else {
+      // Project point onto horizon rim for clean continent clipping
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      const hx = cx + (dx / d) * radius;
+      const hy = cy + (dy / d) * radius;
+      if (!started) {
+        ctx.moveTo(hx, hy);
+        started = true;
+      } else {
+        ctx.lineTo(hx, hy);
+      }
+    }
+  }
+  return anyVisible;
+}
+
+export const EarthGlobe3D: React.FC<EarthGlobe3DProps> = ({
+  className = '',
+  userLat = 17.9104,
+  userLon = 77.5199,
+  isLive = false,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const targetRef = useRef({ lat: userLat, lon: userLon, isLive });
+
   const stateRef = useRef({
-    rotY: -77.5 * DEG, // Start focused on India / Bidar
-    rotX: 0.34,
+    rotY: -userLon * DEG,
+    rotX: Math.max(-0.75, Math.min(0.75, userLat * DEG)),
     dragging: false,
     lastX: 0,
     lastY: 0,
-    velY: 0.0038,
+    autoSpin: false, // Stay centered on user's exact location unless they drag or hover-spin
+    velY: 0.0018,
+    resumeTimer: 0 as number,
   });
+
+  // Smoothly focus globe when live GPS updates
+  useEffect(() => {
+    targetRef.current = { lat: userLat, lon: userLon, isLive };
+    if (!stateRef.current.dragging) {
+      stateRef.current.rotY = -userLon * DEG;
+      stateRef.current.rotX = Math.max(-0.75, Math.min(0.75, userLat * DEG));
+    }
+  }, [userLat, userLon, isLive]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -85,12 +163,11 @@ export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Deterministic starfield
-    const stars = Array.from({ length: 48 }, (_, i) => ({
+    const stars = Array.from({ length: 56 }, (_, i) => ({
       x: ((i * 73.13) % 100) / 100,
       y: ((i * 41.77) % 100) / 100,
-      r: (i % 3 === 0 ? 1.5 : 0.9),
-      phase: i * 0.7,
+      r: i % 4 === 0 ? 1.5 : 0.85,
+      phase: i * 0.65,
     }));
 
     let raf = 0;
@@ -107,75 +184,76 @@ export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' 
     window.addEventListener('resize', resize);
 
     const draw = () => {
-      time += 0.02;
+      time += 0.022;
       const s = stateRef.current;
-      if (!s.dragging) {
+      const t = targetRef.current;
+
+      if (!s.dragging && s.autoSpin) {
         s.rotY += s.velY;
       }
 
-      const w = canvas.getBoundingClientRect().width;
-      const h = canvas.getBoundingClientRect().height;
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
       const cx = w / 2;
       const cy = h / 2;
-      const radius = Math.min(w, h) * 0.38;
+      const radius = Math.min(w, h) * 0.43;
 
       ctx.clearRect(0, 0, w, h);
 
-      // Twinkling stars
+      // Subtle starfield
       for (const st of stars) {
-        const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2 + st.phase));
+        const alpha = 0.22 + 0.55 * (0.5 + 0.5 * Math.sin(time * 1.8 + st.phase));
         ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Outer atmosphere glow
-      const atmo = ctx.createRadialGradient(cx, cy, radius * 0.78, cx, cy, radius * 1.28);
-      atmo.addColorStop(0, 'rgba(56, 189, 248, 0.32)');
-      atmo.addColorStop(0.55, 'rgba(244, 63, 94, 0.14)');
+      // Outer atmospheric glow halo
+      const atmo = ctx.createRadialGradient(cx, cy, radius * 0.84, cx, cy, radius * 1.24);
+      atmo.addColorStop(0, 'rgba(56, 189, 248, 0.36)');
+      atmo.addColorStop(0.55, 'rgba(14, 165, 233, 0.14)');
       atmo.addColorStop(1, 'rgba(15, 23, 42, 0)');
       ctx.fillStyle = atmo;
       ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.28, 0, Math.PI * 2);
+      ctx.arc(cx, cy, radius * 1.24, 0, Math.PI * 2);
       ctx.fill();
 
-      // Earth ocean sphere shading
-      const sphere = ctx.createRadialGradient(
-        cx - radius * 0.32,
-        cy - radius * 0.32,
-        radius * 0.12,
+      // Earth ocean sphere gradient
+      const ocean = ctx.createRadialGradient(
+        cx - radius * 0.34,
+        cy - radius * 0.34,
+        radius * 0.1,
         cx,
         cy,
         radius
       );
-      sphere.addColorStop(0, '#38bdf8');
-      sphere.addColorStop(0.32, '#0284c7');
-      sphere.addColorStop(0.72, '#0f2957');
-      sphere.addColorStop(1, '#060c21');
+      ocean.addColorStop(0, '#0ea5e9');
+      ocean.addColorStop(0.35, '#0369a1');
+      ocean.addColorStop(0.75, '#0c234a');
+      ocean.addColorStop(1, '#04091a');
 
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.fillStyle = sphere;
+      ctx.fillStyle = ocean;
       ctx.fill();
       ctx.clip();
 
-      // Latitude / Longitude graticule lines
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.18)';
-      ctx.lineWidth = 0.75;
+      // Fine lat/lon graticule
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.14)';
+      ctx.lineWidth = 0.65;
       for (let lat = -60; lat <= 60; lat += 30) {
         ctx.beginPath();
         let started = false;
-        for (let lon = -180; lon <= 180; lon += 6) {
+        for (let lon = -180; lon <= 180; lon += 5) {
           const p = project(lat, lon, s.rotY, s.rotX, radius, cx, cy);
           if (p.z > 0) {
             if (!started) {
               ctx.moveTo(p.x, p.y);
               started = true;
-            } else {
-              ctx.lineTo(p.x, p.y);
-            }
+            } else ctx.lineTo(p.x, p.y);
           } else {
             started = false;
           }
@@ -185,15 +263,13 @@ export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' 
       for (let lon = -180; lon < 180; lon += 30) {
         ctx.beginPath();
         let started = false;
-        for (let lat = -84; lat <= 84; lat += 6) {
+        for (let lat = -85; lat <= 85; lat += 5) {
           const p = project(lat, lon, s.rotY, s.rotX, radius, cx, cy);
           if (p.z > 0) {
             if (!started) {
               ctx.moveTo(p.x, p.y);
               started = true;
-            } else {
-              ctx.lineTo(p.x, p.y);
-            }
+            } else ctx.lineTo(p.x, p.y);
           } else {
             started = false;
           }
@@ -201,69 +277,78 @@ export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' 
         ctx.stroke();
       }
 
-      // Continents
-      for (const poly of CONTINENTS) {
-        let visibleCount = 0;
-        const pts = poly.map(([lat, lon]) => {
-          const p = project(lat, lon, s.rotY, s.rotX, radius, cx, cy);
-          if (p.z > -0.1) visibleCount++;
-          return p;
-        });
-        if (visibleCount < 2) continue;
+      // Real exact Earth countries & coastlines from world-atlas
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = 'rgba(209, 250, 229, 0.55)';
+      ctx.lineWidth = 0.55;
 
+      for (const country of WORLD_COUNTRIES) {
         ctx.beginPath();
-        pts.forEach((p, idx) => {
-          if (idx === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-        });
-        ctx.closePath();
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.48)';
-        ctx.strokeStyle = 'rgba(167, 243, 208, 0.8)';
-        ctx.lineWidth = 1.05;
-        ctx.fill();
-        ctx.stroke();
+        let visible = false;
+        for (const ring of country.rings) {
+          if (traceSphericalRing(ctx, ring, s.rotY, s.rotX, radius, cx, cy)) {
+            visible = true;
+          }
+        }
+        if (visible) {
+          ctx.fill();
+          ctx.stroke();
+        }
       }
 
-      // Great-circle emergency arcs from Bidar HQ
-      const hq = HUBS[0];
-      const hqP = project(hq.lat, hq.lon, s.rotY, s.rotX, radius, cx, cy);
-      for (let i = 1; i < HUBS.length; i++) {
-        const dst = HUBS[i];
-        const dstP = project(dst.lat, dst.lon, s.rotY, s.rotX, radius, cx, cy);
-        if (hqP.z < -0.15 && dstP.z < -0.15) continue;
+      // Slight terrain shading overlay for 3D depth
+      const shade = ctx.createRadialGradient(
+        cx - radius * 0.35,
+        cy - radius * 0.3,
+        radius * 0.15,
+        cx + radius * 0.15,
+        cy + radius * 0.15,
+        radius * 1.15
+      );
+      shade.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+      shade.addColorStop(0.55, 'rgba(15, 23, 42, 0)');
+      shade.addColorStop(1, 'rgba(2, 6, 23, 0.58)');
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
 
-        const steps = 22;
+      // Animated emergency arcs radiating from user's exact location
+      const userP = project(t.lat, t.lon, s.rotY, s.rotX, radius, cx, cy);
+      for (const hub of GLOBAL_HUBS) {
+        const hubP = project(hub.lat, hub.lon, s.rotY, s.rotX, radius, cx, cy);
+        if (userP.z < -0.1 && hubP.z < -0.1) continue;
+
         ctx.beginPath();
         let started = false;
+        const steps = 20;
         for (let k = 0; k <= steps; k++) {
-          const t = k / steps;
-          const lat = hq.lat + (dst.lat - hq.lat) * t;
-          const lon = hq.lon + (dst.lon - hq.lon) * t;
-          const arcLift = 1 + Math.sin(t * Math.PI) * 0.14;
-          const p = project(lat, lon, s.rotY, s.rotX, radius * arcLift, cx, cy);
+          const frac = k / steps;
+          const lat = t.lat + (hub.lat - t.lat) * frac;
+          const lon = t.lon + (hub.lon - t.lon) * frac;
+          const lift = 1 + Math.sin(frac * Math.PI) * 0.12;
+          const p = project(lat, lon, s.rotY, s.rotX, radius * lift, cx, cy);
           if (p.z > 0) {
             if (!started) {
               ctx.moveTo(p.x, p.y);
               started = true;
-            } else {
-              ctx.lineTo(p.x, p.y);
-            }
+            } else ctx.lineTo(p.x, p.y);
           } else {
             started = false;
           }
         }
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.65)';
+        ctx.lineWidth = 1.1;
         ctx.setLineDash([4, 4]);
-        ctx.lineDashOffset = -time * 18;
+        ctx.lineDashOffset = -time * 16;
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
-      // Subtle rim highlight
-      const rim = ctx.createRadialGradient(cx, cy, radius * 0.84, cx, cy, radius);
-      rim.addColorStop(0, 'rgba(255,255,255,0)');
-      rim.addColorStop(1, 'rgba(186, 230, 253, 0.35)');
+      // Inner rim light
+      const rim = ctx.createRadialGradient(cx, cy, radius * 0.86, cx, cy, radius);
+      rim.addColorStop(0, 'rgba(186,230,253,0)');
+      rim.addColorStop(1, 'rgba(186,230,253,0.42)');
       ctx.fillStyle = rim;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -271,36 +356,50 @@ export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' 
 
       ctx.restore();
 
-      // Draw hub beacons on top so glow can overflow cleanly
-      for (const hub of HUBS) {
+      // Secondary hub dots
+      for (const hub of GLOBAL_HUBS) {
         const p = project(hub.lat, hub.lon, s.rotY, s.rotX, radius, cx, cy);
         if (!p.visible) continue;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.3, 0, Math.PI * 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fill();
+      }
 
-        if (hub.primary) {
-          const pulse = (time * 0.9) % 1;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 4 + pulse * 18, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(244, 63, 94, ${(1 - pulse) * 0.9})`;
-          ctx.lineWidth = 2;
-          ctx.stroke();
+      // Exact User Location Pin with radar pulse
+      if (userP.visible) {
+        const pulse = (time * 0.85) % 1;
+        ctx.beginPath();
+        ctx.arc(userP.x, userP.y, 4 + pulse * 20, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(244, 63, 94, ${(1 - pulse) * 0.95})`;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
 
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
-          ctx.fillStyle = '#fb7185';
-          ctx.fill();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(userP.x, userP.y, 5.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#e11d48';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
-          ctx.font = '700 10px Inter, system-ui, sans-serif';
-          ctx.fillStyle = '#fef2f2';
-          ctx.fillText('INDIA • SOS HQ', p.x + 8, p.y + 3);
-        } else {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
-          ctx.fillStyle = '#fde68a';
-          ctx.fill();
-        }
+        // Crisp pill label with exact coordinates
+        const label = t.isLive
+          ? `YOU • ${t.lat.toFixed(2)}°, ${t.lon.toFixed(2)}°`
+          : `BIDAR • ${t.lat.toFixed(2)}°, ${t.lon.toFixed(2)}°`;
+        ctx.font = '700 10px Inter, system-ui, sans-serif';
+        const tw = ctx.measureText(label).width;
+        const lx = Math.min(Math.max(userP.x + 10, 6), w - tw - 16);
+        const ly = Math.max(userP.y - 10, 14);
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+        ctx.beginPath();
+        ctx.roundRect(lx, ly - 10, tw + 10, 16, 6);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.8)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, lx + 5, ly + 1);
       }
 
       raf = window.requestAnimationFrame(draw);
@@ -311,14 +410,17 @@ export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' 
     return () => {
       window.cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
+      if (stateRef.current.resumeTimer) window.clearTimeout(stateRef.current.resumeTimer);
     };
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const s = stateRef.current;
     s.dragging = true;
+    s.autoSpin = false;
     s.lastX = e.clientX;
     s.lastY = e.clientY;
+    if (s.resumeTimer) window.clearTimeout(s.resumeTimer);
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
@@ -328,13 +430,15 @@ export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' 
     const dx = e.clientX - s.lastX;
     const dy = e.clientY - s.lastY;
     s.rotY += dx * 0.008;
-    s.rotX = Math.max(-0.8, Math.min(0.8, s.rotX + dy * 0.006));
+    s.rotX = Math.max(-0.85, Math.min(0.85, s.rotX + dy * 0.006));
     s.lastX = e.clientX;
     s.lastY = e.clientY;
   };
 
   const handlePointerUp = () => {
-    stateRef.current.dragging = false;
+    const s = stateRef.current;
+    s.dragging = false;
+    // Gently drift back? Keep where user dragged so they can inspect any country.
   };
 
   return (
@@ -345,11 +449,11 @@ export const EarthGlobe3D: React.FC<{ className?: string }> = ({ className = '' 
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        aria-label="Interactive 3D Earth emergency response network"
+        aria-label="Interactive 3D Earth showing real coastlines and exact GPS location"
         className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
       />
-      <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-slate-950/60 border border-white/15 text-[10px] font-semibold text-sky-100/90 backdrop-blur-sm whitespace-nowrap">
-        Drag to rotate &bull; Live 3D Global GPS Grid
+      <div className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-slate-950/70 border border-white/15 text-[10px] font-semibold text-sky-100 backdrop-blur-sm whitespace-nowrap">
+        {isLive ? 'Live GPS Locked' : 'Default: Bidar, India'} &bull; Drag to rotate
       </div>
     </div>
   );
