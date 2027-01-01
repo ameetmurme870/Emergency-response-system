@@ -1,12 +1,14 @@
 """Emergency Contacts CRUD endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user
+from app.auth import get_current_user, parse_user_settings
 from app.database import get_db
 from app.models import Contact, User
 from app.schemas import ContactCreate, ContactOut, ContactUpdate
+from app.services.twilio_service import TwilioDispatchService
 
 router = APIRouter(prefix="/api/contacts", tags=["contacts"])
 
@@ -86,3 +88,88 @@ def delete_contact(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contact not found")
     db.delete(contact)
     db.commit()
+
+
+class ShareLocationRequest(BaseModel):
+    latitude: float
+    longitude: float
+    address: str = ""
+    nearest_hospital: str = ""
+    nearest_police: str = ""
+    contact_ids: list[int] | None = None
+
+
+@router.post("/share-location")
+def share_location_to_contacts(
+    payload: ShareLocationRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Send live GPS location directly to saved emergency contacts via WhatsApp & SMS."""
+    query = db.query(Contact).filter(Contact.user_id == current_user.id)
+    if payload.contact_ids:
+        query = query.filter(Contact.id.in_(payload.contact_ids))
+    contacts = query.order_by(Contact.priority.asc()).all()
+    if not contacts:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No saved emergency contacts found",
+        )
+
+    maps_link = f"https://www.google.com/maps?q={payload.latitude:.6f},{payload.longitude:.6f}"
+    parts = [
+        f"EMERGENCY LOCATION from {current_user.name}",
+        f"GPS: {payload.latitude:.6f}, {payload.longitude:.6f}",
+    ]
+    if payload.address:
+        parts.append(f"Address: {payload.address}")
+    parts.append(f"Map: {maps_link}")
+    if payload.nearest_hospital:
+        parts.append(f"Nearest Hospital: {payload.nearest_hospital}")
+    if payload.nearest_police:
+        parts.append(f"Nearest Police: {payload.nearest_police}")
+    message_body = "\n".join(parts)
+
+    user_settings = parse_user_settings(current_user)
+    twilio = TwilioDispatchService()
+    results = []
+    for c in contacts:
+        if c.whatsapp_opt_in:
+            wa_res = twilio.send_whatsapp(
+                recipient_name=c.name,
+                recipient_phone=c.phone,
+                body=message_body,
+                user_allow_real=user_settings.allow_real_emergency_calls,
+            )
+            results.append(
+                {
+                    "contact_id": c.id,
+                    "name": c.name,
+                    "channel": "whatsapp",
+                    "status": wa_res.status,
+                    "is_sandbox": wa_res.is_sandbox,
+                }
+            )
+        sms_res = twilio.send_sms(
+            recipient_name=c.name,
+            recipient_phone=c.phone,
+            body=message_body,
+            user_allow_real=user_settings.allow_real_emergency_calls,
+        )
+        results.append(
+            {
+                "contact_id": c.id,
+                "name": c.name,
+                "channel": "sms",
+                "status": sms_res.status,
+                "is_sandbox": sms_res.is_sandbox,
+            }
+        )
+
+    any_sandbox = any(r["is_sandbox"] for r in results)
+    return {
+        "sent_count": len(contacts),
+        "is_sandbox": any_sandbox,
+        "contacts": [{"id": c.id, "name": c.name, "phone": c.phone} for c in contacts],
+        "results": results,
+    }

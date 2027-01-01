@@ -495,20 +495,16 @@ export const AuthPage: React.FC = () => {
               </button>
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3.5 rounded-xl btn-primary text-sm flex items-center justify-center gap-2"
-            >
-              <UserPlus className="w-4 h-4" />
-              {submitting
-                ? mode === 'login'
-                  ? 'Signing in…'
-                  : 'Creating account…'
-                : mode === 'login'
-                ? 'Sign In to Dashboard'
-                : 'Create Safety Account'}
-            </button>
+            {mode === 'signup' && (
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3.5 rounded-xl btn-primary text-sm flex items-center justify-center gap-2"
+              >
+                <UserPlus className="w-4 h-4" />
+                {submitting ? 'Creating account…' : 'Create Safety Account'}
+              </button>
+            )}
           </form>
 
           {/* Toggle helper link */}
