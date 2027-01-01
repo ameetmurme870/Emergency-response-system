@@ -2,23 +2,21 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Check,
-  CheckCircle2,
   Copy,
   ExternalLink,
   Flame,
   Hospital,
   Loader2,
   MapPin,
+  MessageCircle,
   Navigation,
   RefreshCw,
-  Send,
   Shield,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSafety } from '../context/SafetyContext';
-import { apiRequest } from '../lib/api';
 import { POILocation } from '../types';
 import { SafetyMap } from './SafetyMap';
 
@@ -45,6 +43,12 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 100) / 100;
 }
 
+function toWaNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
 export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onClose }) => {
   const { user } = useAuth();
   const { coords, gpsStatus, contacts } = useSafety();
@@ -58,17 +62,10 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
   const [copied, setCopied] = useState(false);
   const [geoError, setGeoError] = useState('');
 
-  // Direct backend send state (no new tabs / no WhatsApp prompt)
-  const [sendingId, setSendingId] = useState<number | 'all' | null>(null);
-  const [sentIds, setSentIds] = useState<number[]>([]);
-  const [sendStatus, setSendStatus] = useState<{ msg: string; isError?: boolean } | null>(null);
-
   useEffect(() => {
     if (open) {
       setActiveCoords(coords);
       setLiveLocked(gpsStatus === 'locked');
-      setSendStatus(null);
-      setSentIds([]);
     }
   }, [open, coords, gpsStatus]);
 
@@ -167,78 +164,22 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
     );
   };
 
-  const handleSendDirect = async (contactId?: number) => {
-    setSendStatus(null);
-    setSendingId(contactId ?? 'all');
-    try {
-      const res = await apiRequest<{
-        sent_count: number;
-        delivered_ids: number[];
-        failed_ids: number[];
-        twilio_configured: boolean;
-        is_sandbox: boolean;
-        contacts: Array<{ id: number; name: string; phone: string }>;
-        results: Array<{ contact_id: number; channel: string; status: string; provider_sid?: string }>;
-      }>('/api/contacts/share-location', {
-        method: 'POST',
-        body: JSON.stringify({
-          latitude: activeCoords.lat,
-          longitude: activeCoords.lon,
-          address,
-          nearest_hospital: places.hospital
-            ? `${places.hospital.name} (${places.hospital.distance_km} km)`
-            : '',
-          nearest_police: places.police
-            ? `${places.police.name} (${places.police.distance_km} km)`
-            : '',
-          contact_ids: contactId ? [contactId] : undefined,
-        }),
-      });
-      if (res.delivered_ids && res.delivered_ids.length > 0) {
-        setSentIds((prev) => Array.from(new Set([...prev, ...res.delivered_ids])));
-        const deliveredNames = res.contacts
-          .filter((c) => res.delivered_ids.includes(c.id))
-          .map((c) => c.name)
-          .join(', ');
-        setSendStatus({
-          msg: `Location delivered to ${deliveredNames}!`,
-        });
-      } else if (!res.twilio_configured) {
-        setSendStatus({
-          msg: 'Not delivered yet: Twilio SMS/WhatsApp keys are not configured on the server. Tap "SMS App" on a contact or add TWILIO keys in Render/backend .env.',
-          isError: true,
-        });
-      } else if (res.failed_ids && res.failed_ids.length > 0) {
-        const errDetail = res.results.find((r) => r.status === 'failed')?.provider_sid || 'Twilio rejected the request';
-        setSendStatus({
-          msg: `Delivery failed (${errDetail}). Check Twilio credentials/number verification.`,
-          isError: true,
-        });
-      } else {
-        setSendStatus({
-          msg: 'Backend logged the request in Sandbox/Demo mode — no real message was sent.',
-          isError: true,
-        });
-      }
-    } catch (err) {
-      setSendStatus({
-        msg: err instanceof Error ? err.message : 'Could not send location. Check backend connection.',
-        isError: true,
-      });
-    } finally {
-      setSendingId(null);
-    }
-  };
-
   if (!open) return null;
 
   const mapsLink = `https://www.google.com/maps?q=${activeCoords.lat.toFixed(6)},${activeCoords.lon.toFixed(6)}`;
-  const copyText = `EMERGENCY LOCATION (${user?.name || 'SurakshaSathi User'})\nGPS: ${activeCoords.lat.toFixed(6)}, ${activeCoords.lon.toFixed(6)}${
-    address ? `\nAddress: ${address}` : ''
-  }\nMap: ${mapsLink}`;
+  const shareText = [
+    `EMERGENCY LOCATION (${user?.name || 'SurakshaSathi User'})`,
+    `GPS: ${activeCoords.lat.toFixed(6)}, ${activeCoords.lon.toFixed(6)}`,
+    address ? `Address: ${address}` : '',
+    `Map: ${mapsLink}`,
+    places.hospital ? `Nearest Hospital: ${places.hospital.name} (${places.hospital.distance_km} km)` : '',
+    places.police ? `Nearest Police: ${places.police.name} (${places.police.distance_km} km)` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const handleCopy = () => {
-    navigator.clipboard?.writeText(copyText).catch(() => {});
+    navigator.clipboard?.writeText(shareText).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
   };
@@ -337,7 +278,7 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
             />
           </div>
 
-          {/* Right: Nearby Emergency Services + Direct Send to Saved Contacts */}
+          {/* Right: Nearby Emergency Services + Saved Contacts via WhatsApp */}
           <div className="lg:col-span-5 flex flex-col justify-between gap-3">
             {/* Compact Nearby Services */}
             <section className="space-y-1.5">
@@ -349,7 +290,6 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
               </div>
 
               <div className="space-y-1.5">
-                {/* Hospital */}
                 <div className="px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <Hospital className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -377,7 +317,6 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
                   </a>
                 </div>
 
-                {/* Police */}
                 <div className="px-3 py-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/60 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <Shield className="w-4 h-4 text-blue-600 shrink-0" />
@@ -405,7 +344,6 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
                   </a>
                 </div>
 
-                {/* Fire */}
                 <div className="px-3 py-2 rounded-xl bg-orange-50/70 dark:bg-orange-950/30 border border-orange-200/80 dark:border-orange-800/60 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <Flame className="w-4 h-4 text-orange-600 shrink-0" />
@@ -435,36 +373,20 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
               </div>
             </section>
 
-            {/* Saved Contacts — One Direct Send Option (no new tab) */}
+            {/* Saved Contacts — Send Location via WhatsApp */}
             <section className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1">
                   <Users className="w-3.5 h-3.5 text-rose-600" />
                   Saved Contacts ({contacts.length})
                 </h3>
-                {contacts.length > 1 ? (
-                  <button
-                    type="button"
-                    disabled={sendingId !== null}
-                    onClick={() => handleSendDirect()}
-                    className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm disabled:opacity-60 transition"
-                  >
-                    {sendingId === 'all' ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Send className="w-3 h-3" />
-                    )}
-                    Send to All
-                  </button>
-                ) : (
-                  <Link
-                    to="/contacts"
-                    onClick={onClose}
-                    className="text-[11px] font-bold text-rose-600 hover:underline"
-                  >
-                    Manage
-                  </Link>
-                )}
+                <Link
+                  to="/contacts"
+                  onClick={onClose}
+                  className="text-[11px] font-bold text-rose-600 hover:underline"
+                >
+                  Manage
+                </Link>
               </div>
 
               {contacts.length === 0 ? (
@@ -481,8 +403,7 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
               ) : (
                 <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
                   {contacts.map((c) => {
-                    const isSent = sentIds.includes(c.id);
-                    const isSending = sendingId === c.id || sendingId === 'all';
+                    const waHref = `https://wa.me/${toWaNumber(c.phone)}?text=${encodeURIComponent(shareText)}`;
                     return (
                       <div
                         key={c.id}
@@ -498,52 +419,19 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
                           <p className="text-[10px] font-mono text-slate-500">{c.phone}</p>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={sendingId !== null}
-                            onClick={() => handleSendDirect(c.id)}
-                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition active:scale-95 disabled:opacity-60 ${
-                              isSent
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                            }`}
-                          >
-                            {isSending ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                            ) : isSent ? (
-                              <CheckCircle2 className="w-3 h-3" />
-                            ) : (
-                              <Send className="w-3 h-3" />
-                            )}
-                            {isSent ? 'Delivered' : 'Send Location'}
-                          </button>
-                          {sendStatus?.isError && (
-                            <a
-                              href={`sms:${c.phone}?body=${encodeURIComponent(copyText)}`}
-                              className="px-2 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-[10px] font-bold hover:bg-slate-800 transition"
-                              title="Send via phone SMS app"
-                            >
-                              SMS App
-                            </a>
-                          )}
-                        </div>
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition active:scale-95"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          WhatsApp
+                        </a>
                       </div>
                     );
                   })}
                 </div>
-              )}
-
-              {sendStatus && (
-                <p
-                  className={`text-[11px] font-semibold ${
-                    sendStatus.isError
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
-                  }`}
-                >
-                  {sendStatus.msg}
-                </p>
               )}
             </section>
           </div>
