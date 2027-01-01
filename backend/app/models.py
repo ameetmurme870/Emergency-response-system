@@ -29,6 +29,8 @@ class User(Base):
     is_blacklisted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     strike_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     settings_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     contacts: Mapped[list["Contact"]] = relationship(back_populates="user", cascade="all, delete-orphan")

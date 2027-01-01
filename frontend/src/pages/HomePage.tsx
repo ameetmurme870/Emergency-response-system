@@ -123,7 +123,7 @@ export const HomePage: React.FC = () => {
               {user ? `Stay Safe, ${user.name.split(' ')[0]}` : 'One-Tap Emergency Protection'}
             </h1>
             <ul className="space-y-1.5 text-xs sm:text-sm text-rose-50/90 md:border-l-2 md:border-amber-300/70 md:pl-3.5">
-              <li>Automatic crash &amp; fall detection with 15s anti-false-alarm countdown</li>
+              <li>Automatic crash &amp; fall detection with 10s anti-false-alarm countdown</li>
               <li>Multi-Agent AI (Triage &rarr; Spatial &rarr; Dispatch) with live family tracking</li>
               <li>112 Services &mdash; Always available, offline SMS &amp; Battery Guard backup</li>
               <li>Check your request history &amp; crisis first-aid guidance anytime</li>
@@ -348,7 +348,7 @@ export const HomePage: React.FC = () => {
               <Car className="w-4 h-4 text-rose-600" /> Auto-Detection Demo
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              Test the 15-second verification countdown &amp; multi-agent AI pipeline on desktop.
+              Test the 10-second verification countdown &amp; multi-agent AI pipeline on desktop.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

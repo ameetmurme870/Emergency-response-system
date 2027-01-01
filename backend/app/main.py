@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 from app.agents.llm_provider import get_active_llm_mode
 from app.config import get_settings
@@ -20,9 +21,23 @@ from app.routers import (
 from app.ws_manager import ws_manager
 
 
+def _ensure_user_login_columns() -> None:
+    """Safely add login tracking columns to existing SQLite databases."""
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    cols = {c["name"] for c in inspector.get_columns("users")}
+    with engine.begin() as conn:
+        if "last_login_at" not in cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN last_login_at DATETIME"))
+        if "login_count" not in cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN login_count INTEGER NOT NULL DEFAULT 0"))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _ensure_user_login_columns()
     yield
 
 

@@ -31,7 +31,10 @@ export const SafetyMap: React.FC<SafetyMapProps> = ({
     mapRef.current = map;
     layerRef.current = layer;
 
+    const timer = window.setTimeout(() => map.invalidateSize(), 120);
+
     return () => {
+      window.clearTimeout(timer);
       map.remove();
       mapRef.current = null;
       layerRef.current = null;

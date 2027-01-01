@@ -19,6 +19,8 @@ export interface User {
   is_blacklisted: boolean;
   strike_count: number;
   settings: UserSettings;
+  last_login_at?: string | null;
+  login_count?: number;
   created_at: string;
 }
 

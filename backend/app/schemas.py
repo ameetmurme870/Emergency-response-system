@@ -6,9 +6,9 @@ from pydantic import BaseModel, EmailStr, Field
 
 
 class UserSettings(BaseModel):
-    impact_g_threshold: float = Field(default=3.2, ge=1.5, le=12.0)
-    gyro_dps_threshold: float = Field(default=250.0, ge=50.0, le=1000.0)
-    countdown_seconds: int = Field(default=15, ge=5, le=60)
+    impact_g_threshold: float = Field(default=5.0, ge=1.5, le=15.0)
+    gyro_dps_threshold: float = Field(default=300.0, ge=50.0, le=1000.0)
+    countdown_seconds: int = Field(default=10, ge=5, le=60)
     enable_voice_alerts: bool = True
     enable_sms_alerts: bool = True
     enable_whatsapp_alerts: bool = True
@@ -57,6 +57,8 @@ class UserOut(BaseModel):
     is_blacklisted: bool
     strike_count: int
     settings: UserSettings
+    last_login_at: datetime | None = None
+    login_count: int = 0
     created_at: datetime
 
 

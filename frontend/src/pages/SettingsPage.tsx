@@ -7,9 +7,9 @@ import { UserSettings } from '../types';
 export const SettingsPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
   const [settings, setSettings] = useState<UserSettings>({
-    impact_g_threshold: 3.2,
-    gyro_dps_threshold: 250,
-    countdown_seconds: 15,
+    impact_g_threshold: 5.0,
+    gyro_dps_threshold: 300,
+    countdown_seconds: 10,
     enable_voice_alerts: true,
     enable_sms_alerts: true,
     enable_whatsapp_alerts: true,
@@ -63,13 +63,16 @@ export const SettingsPage: React.FC = () => {
           </label>
           <input
             type="range"
-            min={1.8}
-            max={8.0}
+            min={2.0}
+            max={15.0}
             step={0.2}
             value={settings.impact_g_threshold}
             onChange={(e) => setSettings({ ...settings, impact_g_threshold: Number(e.target.value) })}
             className="w-full accent-rose-600"
           />
+          <p className="text-[11px] text-slate-500 mt-1">
+            Real-world guide: 3g&ndash;4g = hard brake/bump &bull; <strong>5.0g (Recommended)</strong> = moderate crash/fall &bull; 8g+ = severe collision.
+          </p>
         </div>
 
         <div>
@@ -79,12 +82,15 @@ export const SettingsPage: React.FC = () => {
           <input
             type="range"
             min={100}
-            max={500}
+            max={600}
             step={10}
             value={settings.gyro_dps_threshold}
             onChange={(e) => setSettings({ ...settings, gyro_dps_threshold: Number(e.target.value) })}
             className="w-full accent-rose-600"
           />
+          <p className="text-[11px] text-slate-500 mt-1">
+            Real-world guide: <strong>300 deg/s (Recommended)</strong> filters normal phone turns while catching sudden falls or rollovers.
+          </p>
         </div>
 
         <div>

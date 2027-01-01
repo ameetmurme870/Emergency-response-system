@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.auth import create_access_token, get_current_user, hash_password, user_to_out, verify_password
 from app.config import get_settings
 from app.database import get_db
-from app.models import User
+from app.models import User, utcnow
 from app.schemas import GoogleLoginRequest, SupabaseLoginRequest, TokenOut, UserCreate, UserLogin, UserOut, UserUpdate
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -91,6 +91,10 @@ async def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db
         db.commit()
         db.refresh(user)
 
+    user.last_login_at = utcnow()
+    user.login_count = (user.login_count or 0) + 1
+    db.commit()
+    db.refresh(user)
     token = create_access_token(user.id, user.role)
     return TokenOut(access_token=token, user=user_to_out(user))
 
@@ -158,6 +162,10 @@ async def supabase_login(payload: SupabaseLoginRequest, db: Session = Depends(ge
         db.commit()
         db.refresh(user)
 
+    user.last_login_at = utcnow()
+    user.login_count = (user.login_count or 0) + 1
+    db.commit()
+    db.refresh(user)
     token = create_access_token(user.id, user.role)
     return TokenOut(access_token=token, user=user_to_out(user))
 
@@ -179,6 +187,10 @@ def signup(payload: UserCreate, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
+    user.last_login_at = utcnow()
+    user.login_count = (user.login_count or 0) + 1
+    db.commit()
+    db.refresh(user)
     token = create_access_token(user.id, user.role)
     return TokenOut(access_token=token, user=user_to_out(user))
 
@@ -188,6 +200,10 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+    user.last_login_at = utcnow()
+    user.login_count = (user.login_count or 0) + 1
+    db.commit()
+    db.refresh(user)
     token = create_access_token(user.id, user.role)
     return TokenOut(access_token=token, user=user_to_out(user))
 

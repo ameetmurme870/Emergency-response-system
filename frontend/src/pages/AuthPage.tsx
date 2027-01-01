@@ -14,6 +14,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { EarthGlobe3D } from '../components/EarthGlobe3D';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import { consumeSupabaseAuthCallback, startSupabaseGoogleSignIn } from '../lib/supabaseAuth';
@@ -316,6 +317,11 @@ export const AuthPage: React.FC = () => {
               </p>
             </div>
 
+            {/* Interactive 3D Earth Globe */}
+            <div className="relative w-full h-56 sm:h-64 rounded-2xl bg-slate-950/35 border border-white/10 overflow-hidden shadow-inner">
+              <EarthGlobe3D className="w-full h-full" />
+            </div>
+
             {/* Key feature tiles */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-3.5 flex items-start gap-3">
@@ -333,7 +339,7 @@ export const AuthPage: React.FC = () => {
                 </span>
                 <div>
                   <p className="text-xs font-extrabold">Auto Crash Detection</p>
-                  <p className="text-[11px] text-rose-100/75 mt-0.5">15s anti-false-alarm timer</p>
+                  <p className="text-[11px] text-rose-100/75 mt-0.5">10s anti-false-alarm timer</p>
                 </div>
               </div>
               <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-3.5 flex items-start gap-3">

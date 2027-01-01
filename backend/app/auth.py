@@ -62,6 +62,8 @@ def user_to_out(user: User) -> UserOut:
         is_blacklisted=user.is_blacklisted,
         strike_count=user.strike_count,
         settings=parse_user_settings(user),
+        last_login_at=user.last_login_at,
+        login_count=user.login_count or 0,
         created_at=user.created_at,
     )
 

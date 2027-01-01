@@ -8,7 +8,7 @@ import { startDistressKeywordListener } from '../lib/speech';
 export const CountdownModal: React.FC = () => {
   const { user } = useAuth();
   const { pendingIncident, pendingGForce, resolveCountdown } = useSafety();
-  const initialSeconds = user?.settings.countdown_seconds || 15;
+  const initialSeconds = user?.settings.countdown_seconds || 10;
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
   const [distressText, setDistressText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -42,7 +42,9 @@ export const CountdownModal: React.FC = () => {
   }, [pendingIncident, initialSeconds]);
 
   useEffect(() => {
-    if (pendingIncident && secondsLeft === 0 && !submitting) {
+    if (!pendingIncident) return;
+    alarmAudio.setUrgent(secondsLeft > 0 && secondsLeft <= 3);
+    if (secondsLeft === 0 && !submitting) {
       setSubmitting(true);
       alarmAudio.stop();
       resolveCountdown('escalate_now', Boolean(distressText), distressText);
