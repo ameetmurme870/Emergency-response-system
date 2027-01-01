@@ -25,6 +25,19 @@ def _is_emergency_number(phone: str) -> bool:
     return cleaned in {"112", "911", "100", "108", "102"}
 
 
+def _normalize_e164(phone: str) -> str:
+    """Normalize 10-digit Indian phone numbers to E.164 (+91XXXXXXXXXX) for Twilio."""
+    raw = phone.strip()
+    if raw.startswith("+"):
+        return raw
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 10:
+        return f"+91{digits}"
+    if len(digits) == 12 and digits.startswith("91"):
+        return f"+{digits}"
+    return raw
+
+
 class TwilioDispatchService:
     """Sends alerts via Twilio or safely logs/redirects in Sandbox/Demo Mode."""
 
@@ -52,14 +65,38 @@ class TwilioDispatchService:
             return phone, True, "[SANDBOX/DEMO]"
         return phone, False, None
 
+    def has_sms_config(self) -> bool:
+        return bool(
+            self.settings.twilio_account_sid
+            and self.settings.twilio_auth_token
+            and self.settings.twilio_phone_number
+        )
+
+    def has_whatsapp_config(self) -> bool:
+        return bool(
+            self.settings.twilio_account_sid
+            and self.settings.twilio_auth_token
+            and self.settings.twilio_whatsapp_number
+        )
+
     def send_sms(
         self,
         recipient_name: str,
         recipient_phone: str,
         body: str,
         user_allow_real: bool = False,
+        direct_contact_send: bool = False,
     ) -> DispatchResult:
-        target_phone, is_sandbox, note = self._resolve_target_phone(recipient_phone, user_allow_real)
+        is_emerg = _is_emergency_number(recipient_phone)
+        if direct_contact_send and not is_emerg and self.has_sms_config():
+            target_phone = _normalize_e164(recipient_phone)
+            is_sandbox = False
+            note = None
+        else:
+            target_phone, is_sandbox, note = self._resolve_target_phone(
+                _normalize_e164(recipient_phone) if not is_emerg else recipient_phone,
+                user_allow_real,
+            )
         final_body = f"{note} {body}".strip() if note and is_sandbox else body
 
         client = self._get_client()
@@ -108,8 +145,18 @@ class TwilioDispatchService:
         recipient_phone: str,
         body: str,
         user_allow_real: bool = False,
+        direct_contact_send: bool = False,
     ) -> DispatchResult:
-        target_phone, is_sandbox, note = self._resolve_target_phone(recipient_phone, user_allow_real)
+        is_emerg = _is_emergency_number(recipient_phone)
+        if direct_contact_send and not is_emerg and self.has_whatsapp_config():
+            target_phone = _normalize_e164(recipient_phone)
+            is_sandbox = False
+            note = None
+        else:
+            target_phone, is_sandbox, note = self._resolve_target_phone(
+                _normalize_e164(recipient_phone) if not is_emerg else recipient_phone,
+                user_allow_real,
+            )
         final_body = f"{note} {body}".strip() if note and is_sandbox else body
         wa_to = target_phone if target_phone.startswith("whatsapp:") else f"whatsapp:{target_phone}"
 

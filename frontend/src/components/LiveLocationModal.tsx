@@ -173,8 +173,12 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
     try {
       const res = await apiRequest<{
         sent_count: number;
+        delivered_ids: number[];
+        failed_ids: number[];
+        twilio_configured: boolean;
         is_sandbox: boolean;
-        contacts: Array<{ id: number; name: string }>;
+        contacts: Array<{ id: number; name: string; phone: string }>;
+        results: Array<{ contact_id: number; channel: string; status: string; provider_sid?: string }>;
       }>('/api/contacts/share-location', {
         method: 'POST',
         body: JSON.stringify({
@@ -190,14 +194,32 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
           contact_ids: contactId ? [contactId] : undefined,
         }),
       });
-      const newlySent = res.contacts.map((c) => c.id);
-      setSentIds((prev) => Array.from(new Set([...prev, ...newlySent])));
-      const names = res.contacts.map((c) => c.name).join(', ');
-      setSendStatus({
-        msg: res.is_sandbox
-          ? `Location sent via backend (Sandbox/Demo) to ${names}.`
-          : `Location sent directly to ${names}.`,
-      });
+      if (res.delivered_ids && res.delivered_ids.length > 0) {
+        setSentIds((prev) => Array.from(new Set([...prev, ...res.delivered_ids])));
+        const deliveredNames = res.contacts
+          .filter((c) => res.delivered_ids.includes(c.id))
+          .map((c) => c.name)
+          .join(', ');
+        setSendStatus({
+          msg: `Location delivered to ${deliveredNames}!`,
+        });
+      } else if (!res.twilio_configured) {
+        setSendStatus({
+          msg: 'Not delivered yet: Twilio SMS/WhatsApp keys are not configured on the server. Tap "SMS App" on a contact or add TWILIO keys in Render/backend .env.',
+          isError: true,
+        });
+      } else if (res.failed_ids && res.failed_ids.length > 0) {
+        const errDetail = res.results.find((r) => r.status === 'failed')?.provider_sid || 'Twilio rejected the request';
+        setSendStatus({
+          msg: `Delivery failed (${errDetail}). Check Twilio credentials/number verification.`,
+          isError: true,
+        });
+      } else {
+        setSendStatus({
+          msg: 'Backend logged the request in Sandbox/Demo mode — no real message was sent.',
+          isError: true,
+        });
+      }
     } catch (err) {
       setSendStatus({
         msg: err instanceof Error ? err.message : 'Could not send location. Check backend connection.',
@@ -476,25 +498,36 @@ export const LiveLocationModal: React.FC<LiveLocationModalProps> = ({ open, onCl
                           <p className="text-[10px] font-mono text-slate-500">{c.phone}</p>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={sendingId !== null}
-                          onClick={() => handleSendDirect(c.id)}
-                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 transition active:scale-95 disabled:opacity-60 ${
-                            isSent
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                          }`}
-                        >
-                          {isSending ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : isSent ? (
-                            <CheckCircle2 className="w-3 h-3" />
-                          ) : (
-                            <Send className="w-3 h-3" />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={sendingId !== null}
+                            onClick={() => handleSendDirect(c.id)}
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition active:scale-95 disabled:opacity-60 ${
+                              isSent
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                            }`}
+                          >
+                            {isSending ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : isSent ? (
+                              <CheckCircle2 className="w-3 h-3" />
+                            ) : (
+                              <Send className="w-3 h-3" />
+                            )}
+                            {isSent ? 'Delivered' : 'Send Location'}
+                          </button>
+                          {sendStatus?.isError && (
+                            <a
+                              href={`sms:${c.phone}?body=${encodeURIComponent(copyText)}`}
+                              className="px-2 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-[10px] font-bold hover:bg-slate-800 transition"
+                              title="Send via phone SMS app"
+                            >
+                              SMS App
+                            </a>
                           )}
-                          {isSent ? 'Sent' : 'Send Location'}
-                        </button>
+                        </div>
                       </div>
                     );
                   })}

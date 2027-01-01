@@ -132,6 +132,7 @@ def share_location_to_contacts(
 
     user_settings = parse_user_settings(current_user)
     twilio = TwilioDispatchService()
+    twilio_configured = twilio.has_sms_config() or twilio.has_whatsapp_config()
     results = []
     for c in contacts:
         if c.whatsapp_opt_in:
@@ -140,6 +141,7 @@ def share_location_to_contacts(
                 recipient_phone=c.phone,
                 body=message_body,
                 user_allow_real=user_settings.allow_real_emergency_calls,
+                direct_contact_send=True,
             )
             results.append(
                 {
@@ -148,6 +150,7 @@ def share_location_to_contacts(
                     "channel": "whatsapp",
                     "status": wa_res.status,
                     "is_sandbox": wa_res.is_sandbox,
+                    "provider_sid": wa_res.provider_sid,
                 }
             )
         sms_res = twilio.send_sms(
@@ -155,6 +158,7 @@ def share_location_to_contacts(
             recipient_phone=c.phone,
             body=message_body,
             user_allow_real=user_settings.allow_real_emergency_calls,
+            direct_contact_send=True,
         )
         results.append(
             {
@@ -163,12 +167,18 @@ def share_location_to_contacts(
                 "channel": "sms",
                 "status": sms_res.status,
                 "is_sandbox": sms_res.is_sandbox,
+                "provider_sid": sms_res.provider_sid,
             }
         )
 
+    delivered_ids = sorted({r["contact_id"] for r in results if r["status"] == "sent"})
+    failed_ids = sorted({r["contact_id"] for r in results if r["status"] == "failed"})
     any_sandbox = any(r["is_sandbox"] for r in results)
     return {
-        "sent_count": len(contacts),
+        "sent_count": len(delivered_ids),
+        "delivered_ids": delivered_ids,
+        "failed_ids": failed_ids,
+        "twilio_configured": twilio_configured,
         "is_sandbox": any_sandbox,
         "contacts": [{"id": c.id, "name": c.name, "phone": c.phone} for c in contacts],
         "results": results,
